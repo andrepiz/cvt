@@ -13,9 +13,9 @@ switch method
         b = min(radii(:));                         % minimum body radius
 
     case 'conservative'
-        [dh_max, ix_dh_max] = max(diff(radii(:)));
-        b = radii(ix_dh_max);                         % minimum body radius
-        a = radii(ix_dh_max + 1);               % maximum radii difference
+        [dh_max, ix_dh_max] = max(diff(radii(:)));  % find approx. largest slope
+        b = radii(ix_dh_max);                       % minimum body radius
+        a = radii(ix_dh_max + 1);                   % maximum radii difference
 end
 
 % critical elevation goes to pi/2 for resolution going to 0

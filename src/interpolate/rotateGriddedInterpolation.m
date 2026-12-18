@@ -1,38 +1,23 @@
 function V = rotateGriddedInterpolation(F, lonA, latA, dcm_A2B)
-%rotateGriddedInterpolation Interpolate an B-frame field at points given in A frame
-% using a griddedInterpolant F defined in A frame.
-%
-%   V = rotateGriddedInterpolation(F, lonA, latA, dcm_A2B)
-%
-%   F is a griddedInterpolant defined over a longitude/latitude grid in the
-%   B (body-fixed) frame: F.GridVectors = {lonB, latB} (degrees),
-%   ndgrid-style. lonA/latA are query points (degrees, any size, same
-%   size as each other) expressed in the A frame. This function rotates
-%   each query direction from A into B using dcm_A2B, then samples F
-%   there, returning the value(s) at those physical directions.
-%
-%   INPUTS
-%       F         - griddedInterpolant with F.GridVectors = {lonB, latB}
-%                   and F.Values sized [numel(lonB) x numel(latB)].
-%       lonA    - longitude(s) of query point(s) in A frame (deg), any
-%                   array size.
-%       latA    - latitude(s) of query point(s) in A frame (deg), same
-%                   size as lonA.
-%       dcm_A2B - rotation taking vectors expressed in A to B
-%
-%   OUTPUT
-%       V         - interpolated value(s) of F at the given A points,
-%                   same size as lonA/latA.
+%ROTATEGRIDDEDINTERPOLATION Query a B-frame field at A-frame directions.
+%   F has grid vectors {latB, lonB} in radians and is queried as
+%   F(latB, lonB). lonA and latA are arrays of the same size in radians.
+%   dcm_A2B rotates an A-frame direction into B. V retains the query shape.
 
 sz = size(lonA);
-N  = numel(lonA);
+n = numel(lonA);
+dir_A = cart_coord_fast([ones(1,n); lonA(:).'; latA(:).']);
+sph_B = sph_coord_fast(dcm_A2B * dir_A);
+lonB = sph_B(2,:);
+latB = sph_B(3,:);
 
-% --- Rotate from A into B, working with flattened row vectors --------
-dir_A = cart_coord_fast([ones(1,N); lonA(:).'; latA(:).']);   % 3 x N
-dir_B = dcm_A2B * dir_A;                                       % 3 x N
-sph_B = sph_coord_fast(dir_B);                                 % 3 x N -> [r; lat; lon]
+% atan2 returns [-pi, pi]. Use the equivalent longitude if the map
+% represents that direction on another branch, such as [0, 2*pi].
+lonGrid = F.GridVectors{2};
+outside = find(lonB < lonGrid(1) | lonB > lonGrid(end));
+equivalent = lonGrid(1) + mod(lonB(outside) - lonGrid(1), 2*pi);
+covered = equivalent <= lonGrid(end);
+lonB(outside(covered)) = equivalent(covered);
 
-% --- Query the B-frame interpolant, then reshape back to input shape -
-V = reshape(F(sph_B(3,:), sph_B(2,:)), sz);
-
+V = reshape(F(latB, lonB), sz);
 end
