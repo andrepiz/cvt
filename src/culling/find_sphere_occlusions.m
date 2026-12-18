@@ -1,15 +1,16 @@
 function [ixs_occluded, Hrays, Rrays] = find_sphere_occlusions(Rsph, pos_t2p, dir_r2p, dem, ...
-                                        nrs, rays_dist_max, nworkers, algorithm_intersection, method_sampling, ...
-                                        rays_step_threshold, rays_dist_first, flag_print_rays_stats)
+                                            nrs, rays_dist_max, nworkers, algorithm_intersection, method_sampling, ...
+                                            rays_step_threshold, rays_dist_first, rays_radius_max, flag_print_rays_stats)
 %FIND_SPHERE_OCCLUSIONS Find the indexes of the occluded points in a sphere
 %of given radius Rsph, considering the point coordinates wrt sphere center pos_t2p, 
 %the directions of the ray at each point dir_r2p and a Digital-Elevation-Map 
 %in GriddedInterpolant format dem.
 %The occlusions are found by sampling nrs rays from the point along the
-%direction specified at each sector and computing the distance to the surface
-%along the radial direction. If the distance is larger than 0 for every point
-%along the ray, the sector from where the ray originated is not occluded.
+%direction specified at each sector and computing the height from the surface
+%along the radial direction. If at least a point along the ray has a negative
+%height, the sector from where the ray originated is occluded.
 %The rays are propagated up to a maximum span distance rays_dist_max.
+%The rays are propagated until their distance from the sphere center is under rays_radius_max.
 
 if ~isa(dem, 'griddedInterpolant') && ~isa(dem, 'scatteredInterpolant')
     error('Please provide dem as a gridded interpolant')
@@ -25,6 +26,9 @@ if ~exist('rays_dist_first', 'var')
 end
 if ~exist('rays_step_threshold', 'var')
     rays_step_threshold = rays_dist_first/400;   % 1/400 of the first step
+end
+if ~exist('rays_radius_max', 'var')
+    rays_radius_max = max(Rsph) + max(dem.Values(:));   
 end
 
 nhl = size(dir_r2p, 2);
@@ -98,7 +102,9 @@ switch algorithm_intersection
         
         if nworkers <= 1
             %---Single-call raymarching
-            [ixs_occluded, iter, np_active] = raymarching(pos_t2p, dir_r2p, Rsph, dem, rays_dist_first, rays_dist_max, rays_step_threshold, nrs, false, false);
+            [ixs_occluded, iter, np_active] = raymarching(pos_t2p, dir_r2p, Rsph, dem, ...
+                                                        rays_dist_first, rays_dist_max, rays_step_threshold, rays_radius_max, ...
+                                                        nrs, false, false);
             percActiveRays = np_active/nhl;
             percRaysDone = iter/nrs;
         else
@@ -122,7 +128,9 @@ switch algorithm_intersection
             % Parfor call
             parfor (idx = 1:npools, nworkers)
             %for idx = 1:npools
-                [ixs_occluded_pool{idx}, iter{idx}, np_active{idx}] = raymarching(pos_t2p_pools{idx}, dir_r2p_pools{idx}, Rsph, dem, rays_dist_first, rays_dist_max_pools{idx}, rays_step_threshold, nrs, false, false);
+                [ixs_occluded_pool{idx}, iter{idx}, np_active{idx}] = raymarching(pos_t2p_pools{idx}, dir_r2p_pools{idx}, Rsph, dem, ...
+                                                                rays_dist_first, rays_dist_max_pools{idx}, rays_step_threshold, rays_radius_max, ...
+                                                                nrs, false, false);
             end
             % Concatenate 
             ixs_occluded = [ixs_occluded_pool{:}];

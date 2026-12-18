@@ -14,7 +14,10 @@ dcm_CSF2IAU = euler_to_dcm([pi/4; pi/4; pi/4]);
 filename = 'ldem_4.tif';
 method_intersection = 'sampling';
 method_sampling = 'linspace';
-nworkers = 12;
+nworkers = 6;
+% method_intersection = 'iterative';
+% method_sampling = 'raymarching';
+% nworkers = 6;
 
 method_threshold = 'extended';
 k_threshold = 0.2;
@@ -38,7 +41,15 @@ Finterp_displacement = map2griddedInterpolant(map_img);
 Hmax = max(map_img(:));
 Hmin = min(map_img(:));
 rays_span_angle = acos((Rbody + Hmin)/(Rbody + Hmax));  % Maximum span angle
+rays_dist_max = Rbody*tan(rays_span_angle);  % Maximum span distance
 fprintf(['\nMaximum ray span angle: ', num2str(rad2deg(rays_span_angle)), ' deg'])
+fprintf(['\nMaximum ray span distance: ', num2str(rays_dist_max*1e-3), ' km'])
+rays_dist_first = 0.5*Rbody*pi/min(size(Finterp_displacement.Values))/2;   % half the span of a pixel of DEM map
+rays_step_threshold = rays_dist_first/400;   % 1/400 of the first step
+rays_radius_max = Rbody + max(Finterp_displacement.Values(:));   
+fprintf(['\nFirst ray step: ', num2str(rays_dist_max*1e-3), ' km'])
+fprintf(['\nRay hit threshold: ', num2str(rays_step_threshold*1e-3), ' km'])
+fprintf(['\nRay max radial distance: ', num2str(rays_radius_max*1e-3), ' km'])
 
 % Sample sphere sectors
 if phase_angle >= 0
@@ -87,14 +98,16 @@ fprintf(['\nLimb sectors: ', num2str(nlimb), ' out of ', num2str(np), ''])
 %--TERMINATOR
 tic
 [ixs_occluded_term, Hray_term, Rray_term] = find_sphere_occlusions(Rbody, pos_body2sec_IAU_term, dir_star2sec_IAU_term, Finterp_displacement, ...
-                                    nrs, rays_span_angle, nworkers, method_intersection, method_sampling);
+                                    nrs, rays_dist_max, nworkers, method_intersection, method_sampling, ...
+                                            rays_step_threshold, rays_dist_first, rays_radius_max);
 fprintf(['\nFound ', num2str(sum(ixs_occluded_term)), 'points occluded from star out of ', num2str(nterm)])
 toc
 
 %--LIMB
 tic
 [ixs_occluded_limb, Hray_limb, Rray_limb] = find_sphere_occlusions(Rbody, pos_body2sec_IAU_limb, dir_cam2sec_IAU_limb, Finterp_displacement, ...
-                                    nrs, rays_span_angle, nworkers, method_intersection, method_sampling);
+                                    nrs, rays_dist_max, nworkers, method_intersection, method_sampling, ...
+                                            rays_step_threshold, rays_dist_first, rays_radius_max);
 fprintf(['\nFound ', num2str(sum(ixs_occluded_limb)), 'points occluded from camera out of ', num2str(nterm)])
 toc
 
@@ -106,7 +119,7 @@ noccl_term = length(d_rays_occluded_term);
 ixs_first_occlusion_on_ray_term = nan(1, noccl_term);
 d_first_occlusion_term = nan(1, noccl_term);
 for ix = 1:noccl_term
-    ixs_first_occlusion_on_ray_term(ix) = find(d_rays_occluded_term(:, ix)<0, 1);
+    ixs_first_occlusion_on_ray_term(ix) = find(d_rays_occluded_term(:, ix)<=rays_step_threshold, 1);
     d_first_occlusion_term(ix) = d_rays_occluded_term(ixs_first_occlusion_on_ray_term(ix), ix);
 end
 
@@ -117,7 +130,7 @@ noccl_limb = length(d_rays_occluded_limb);
 ixs_first_occlusion_on_ray_limb = nan(1, noccl_limb);
 d_first_occlusion_limb = nan(1, noccl_limb);
 for ix = 1:noccl_limb
-    ixs_first_occlusion_on_ray_limb(ix) = find(d_rays_occluded_limb(:, ix)<0, 1);
+    ixs_first_occlusion_on_ray_limb(ix) = find(d_rays_occluded_limb(:, ix)<=rays_step_threshold, 1);
     d_first_occlusion_limb(ix) = d_rays_occluded_limb(ixs_first_occlusion_on_ray_limb(ix), ix);
 end
 
@@ -259,8 +272,9 @@ nrs_vec = [2 4 6 8 10 20 40 60 80 100];  % ray sampling points
 ixs_occluded_term = zeros(length(nrs_vec), nterm);
 for ix = 1:length(nrs_vec)
     tic
-    ixs_occluded_term(ix, :) = find_sphere_occlusions(Rbody, pos_body2sec_IAU_term, dir_star2sec_IAU_term, Finterp_displacement, nrs_vec(ix), ...
-                        rays_span_angle, nworkers, method_intersection, method_sampling);
+    ixs_occluded_term(ix, :) = find_sphere_occlusions(Rbody, pos_body2sec_IAU_term, dir_star2sec_IAU_term, Finterp_displacement, ...
+                            nrs_vec(ix), rays_dist_max, nworkers, method_intersection, method_sampling, ...
+                            rays_step_threshold, rays_dist_first, rays_radius_max);
     fprintf(['\nFound ', num2str(sum(ixs_occluded_term(ix,:))), ' out of ', num2str(nterm),' occluded sectors'])
     toc
 end
